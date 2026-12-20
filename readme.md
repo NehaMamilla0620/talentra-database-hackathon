@@ -112,3 +112,65 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/analytics/dashboard_queries.
 
 Set `app.user_id` and `app.organisation_id` transaction-locally before running
 the analytics queries. Do not run the SQL scripts with a role that bypasses RLS.
+
+React Frontend
+--------------
+
+The React/Vite application is in `frontend/`. It defaults to clearly identified,
+browser-local demo data so the candidate and recruiter workflows can be presented
+before the data-backed FastAPI routes are ready. The demo login accepts any valid
+email and a non-empty password; it does not create an account or authenticate a
+real user.
+
+### Setup and run
+
+```powershell
+Set-Location frontend
+npm.cmd install
+Copy-Item .env.example .env
+npm.cmd run dev
+```
+
+Use `npm.cmd run build` to create the production bundle in `frontend/dist`.
+
+Set `VITE_USE_MOCK_DATA=false` when the FastAPI endpoints are ready. Set
+`VITE_API_BASE_URL` to the API prefix (for example
+`http://127.0.0.1:8000/api`). API mode signs in through Supabase Auth using
+`VITE_SUPABASE_URL` and the public `VITE_SUPABASE_ANON_KEY`; the resulting
+access token is sent as a bearer token to FastAPI. Never put a database
+credential or Supabase service-role key in the frontend environment.
+Set the backend `CORS_ORIGINS` to the exact frontend origin (Vite defaults to
+`http://localhost:5173`) and configure Supabase JWT verification on FastAPI.
+
+The API scaffold currently returns HTTP 501 for data-backed routes. The frontend
+does not hide those errors by falling back to demo data. Before enabling API
+mode, coordinate and implement the final response schemas with the backend
+developer. The current adapter accepts a raw JSON array or a named array
+(`{ "jobs": [...] }` / `{ "applications": [...] }`) for list endpoints. Jobs
+use the existing schema names `job_id`, `job_title`, `job_description`,
+`employment_type`, `work_mode`, `posted_at`, and `closing_date`. Applications
+use `application_id`, `job_id`, `application_status`, `applied_at`, and flat
+candidate `first_name`, `last_name`, and `email` fields.
+
+The create request is `{ "job_id": <id> }`; the API must return the created
+application with `application_id`. Status updates send
+`{ "application_status": "<status>" }`; a successful response may be an
+updated application object or HTTP 204. Status transitions in the UI match the
+existing database trigger: submitted → under review → shortlisted → selected,
+with rejection permitted from under review or shortlisted.
+
+The analytics API must return an object. It can return KPI counts at top level
+or under `dashboard`; `applications_by_job` entries may use either
+`applications` or the SQL query's `total_applications` field. Optional
+`recruitment_trend` entries use `month` and `applications`. Candidate profile
+GET returns a profile object (or `{ "profile": {...} }`); profile updates send
+the existing candidate columns `first_name`, `last_name`, `phone`,
+`professional_summary`, `linkedin_url`, and `github_url`.
+
+API mode derives the visible role from the signed-in user's `app_metadata.role`
+claim (`recruiter` or candidate by default); this is only for UI routing. The
+backend must continue to verify the JWT and authorize every request. A 401
+response clears the local session and returns the user to sign-in. Candidate
+profile read/update use the candidate profile page. The access token stays in
+`sessionStorage`; an expired token is not refreshed and requires signing in
+again.

@@ -28,7 +28,10 @@ def get(path: str) -> Response:
 
 
 def test_health_reports_database_not_configured(monkeypatch) -> None:
-    monkeypatch.setattr("app.main.get_settings", lambda: Settings())
+    monkeypatch.setattr(
+        "app.main.get_settings",
+        lambda: Settings(database_url=None, supabase_url=None, supabase_jwt_secret=None),
+    )
 
     response = get("/api/health")
 
@@ -72,11 +75,10 @@ def test_supabase_jwt_verification_checks_signature_and_claims() -> None:
     assert identity.subject == "verified-user"
 
 
-def test_data_routes_are_marked_pending_until_schema_verification() -> None:
+def test_data_routes_require_authentication() -> None:
     response = get("/api/jobs")
 
-    assert response.status_code == 501
-    assert "pending verification" in response.json()["detail"]
+    assert response.status_code == 401
 
 
 def test_openapi_documents_required_routes() -> None:
