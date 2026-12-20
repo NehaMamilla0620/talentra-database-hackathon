@@ -99,7 +99,7 @@ BEGIN
           AND tablename = 'organisation_memberships'
           AND policyname = 'memberships_insert_admin'
     ) THEN
-        EXECUTE 'CREATE POLICY memberships_insert_admin ON public.organisation_memberships FOR INSERT TO talentra_app WITH CHECK (organisation_id = app_private.current_organisation_id() AND app_private.has_organisation_role(ARRAY[''admin''::text, ''account_admin''::text]))';
+        EXECUTE 'CREATE POLICY memberships_insert_admin ON public.organisation_memberships FOR INSERT TO talentra_app WITH CHECK (organisation_id = app_private.current_organisation_id() AND app_private.has_organisation_permission(''membership.manage''))';
     END IF;
 
     IF NOT EXISTS (
@@ -108,9 +108,47 @@ BEGIN
           AND tablename = 'organisation_memberships'
           AND policyname = 'memberships_update_admin'
     ) THEN
-        EXECUTE 'CREATE POLICY memberships_update_admin ON public.organisation_memberships FOR UPDATE TO talentra_app USING (organisation_id = app_private.current_organisation_id() AND app_private.has_organisation_role(ARRAY[''admin''::text, ''account_admin''::text])) WITH CHECK (organisation_id = app_private.current_organisation_id() AND app_private.has_organisation_role(ARRAY[''admin''::text, ''account_admin''::text]))';
+        EXECUTE 'CREATE POLICY memberships_update_admin ON public.organisation_memberships FOR UPDATE TO talentra_app USING (organisation_id = app_private.current_organisation_id() AND app_private.has_organisation_permission(''membership.manage'')) WITH CHECK (organisation_id = app_private.current_organisation_id() AND app_private.has_organisation_permission(''membership.manage''))';
     END IF;
 END;
 $$;
+
+-- Explicitly forbid assigning the platform super_admin role through organisation
+-- membership policies. Organisation administrators are allowed to manage only
+-- organisation-scoped roles.
+ALTER POLICY memberships_insert_admin ON public.organisation_memberships
+    WITH CHECK (
+        organisation_id = app_private.current_organisation_id()
+        AND app_private.has_organisation_permission('membership.manage')
+        AND NOT EXISTS (
+            SELECT 1
+            FROM public.roles r
+            WHERE r.role_id = role_id
+              AND r.code = 'super_admin'
+        )
+    );
+
+ALTER POLICY memberships_update_admin ON public.organisation_memberships
+    USING (
+        organisation_id = app_private.current_organisation_id()
+        AND app_private.has_organisation_permission('membership.manage')
+    )
+    WITH CHECK (
+        organisation_id = app_private.current_organisation_id()
+        AND app_private.has_organisation_permission('membership.manage')
+        AND NOT EXISTS (
+            SELECT 1
+            FROM public.roles r
+            WHERE r.role_id = role_id
+              AND r.code = 'super_admin'
+        )
+    );
+
+-- Recruitment stages are workflow control data, not application-user data.
+-- Remove mutable privileges from the application role; stage changes require
+-- a restricted database role or migration.
+REVOKE INSERT, UPDATE, DELETE ON TABLE
+    candidate_recruitment.recruitment_stages
+TO talentra_app;
 
 COMMIT;

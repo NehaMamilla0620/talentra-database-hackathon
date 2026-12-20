@@ -13,6 +13,11 @@ Repository Layout
 - `database/security/security_tests.sql` - psql account/context security checks
 - `docs/RBAC_Matrix.md` - role and permission matrix
 - `docs/Database_Security.md` - deployment and verification guide
+- `database/analytics/recruitment_kpis.sql` - recruitment KPI SQL
+- `database/analytics/dashboard_queries.sql` - JSON-compatible dashboard SQL
+- `docs/Analytics_Documentation.md` - analytics model and tenant-safety audit
+- `docs/KPI_Definitions.md` - recruitment KPI status definitions
+- `docs/Analytics_Test_Results.md` - static and required live test results
 
 Prerequisites
 -------------
@@ -94,3 +99,16 @@ routes are pending, run scaffold tests with:
 ```powershell
 backend\.venv\Scripts\python.exe -m pytest backend\tests
 ```
+
+### Recruitment analytics SQL review
+
+The SQL files do not create or modify tables. Run them only against the existing
+database with a configured `talentra_app` session context:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/analytics/recruitment_kpis.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/analytics/dashboard_queries.sql
+```
+
+Set `app.user_id` and `app.organisation_id` transaction-locally before running
+the analytics queries. Do not run the SQL scripts with a role that bypasses RLS.

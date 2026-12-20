@@ -2,6 +2,7 @@ import asyncio
 import secrets
 import time
 from unittest.mock import Mock
+from pathlib import Path
 
 import jwt
 import psycopg
@@ -10,6 +11,9 @@ from httpx import ASGITransport, AsyncClient, Response
 from app.core.config import Settings
 from app.core.security import decode_supabase_jwt
 from app.main import app
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def get(path: str) -> Response:
@@ -84,3 +88,31 @@ def test_openapi_documents_required_routes() -> None:
     assert "/api/jobs" in paths
     assert "/api/applications" in paths
     assert "/api/recruiter/applications/{application_id}/status" in paths
+
+
+def test_dashboard_sql_uses_real_application_statuses() -> None:
+    sql = (
+        PROJECT_ROOT / "database" / "analytics" / "dashboard_queries.sql"
+    ).read_text(encoding="utf-8")
+
+    for status in (
+        "submitted",
+        "under_review",
+        "shortlisted",
+        "selected",
+        "rejected",
+        "withdrawn",
+    ):
+        assert f"'{status}'" in sql
+
+    assert "'accepted'" not in sql
+    assert "'pending'" not in sql
+
+
+def test_recruitment_sql_uses_existing_organisation_column() -> None:
+    sql = (
+        PROJECT_ROOT / "database" / "analytics" / "recruitment_kpis.sql"
+    ).read_text(encoding="utf-8")
+
+    assert "o.name AS organisation_name" in sql
+    assert "o.organisation_name" not in sql
