@@ -1,0 +1,247 @@
+import axios from "axios";
+import { mockApi } from "./mockApi.js";
+
+export const isMockMode = import.meta.env.VITE_USE_MOCK_DATA !== "false";
+const SESSION_KEY = "talentra.session";
+const SESSION_EXPIRED_EVENT = "talentra:session-expired";
+
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api",
+  headers: { "Content-Type": "application/json" },
+  timeout: 12000,
+});
+
+export function getSession() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(session) {
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+export function clearSession() {
+  sessionStorage.removeItem(SESSION_KEY);
+}
+
+api.interceptors.request.use((config) => {
+  const session = getSession();
+  if (session?.accessToken) {
+    config.headers.Authorization = `Bearer ${session.accessToken}`;
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      clearSession();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    return Promise.reject(error);
+  },
+);
+
+function detailFromError(error) {
+  const detail = error.response?.data?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) return detail.map((item) => item.msg).join(", ");
+  return error.message || "The request could not be completed.";
+}
+
+export async function signIn({ email, password, demoRole }) {
+  if (isMockMode) {
+    const session = await mockApi.signIn({ email, password, demoRole });
+    saveSession(session);
+    return session;
+  }
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error("API mode requires VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+  }
+  try {
+    const { data } = await axios.post(
+      `${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=password`,
+      { email, password },
+      { headers: { apikey: supabaseKey, "Content-Type": "application/json" }, timeout: 12000 },
+    );
+    if (!data?.access_token || !data?.user?.email) {
+      throw new Error("Supabase Auth returned an incomplete session.");
+    }
+    const role = data.user?.app_metadata?.role === "recruiter" ? "recruiter" : "candidate";
+    const session = {
+      accessToken: data.access_token,
+      expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
+      user: { email: data.user?.email || email, name: data.user?.user_metadata?.full_name || email.split("@")[0] },
+      role,
+      mock: false,
+    };
+    saveSession(session);
+    return session;
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.error_description ||
+        error.response?.data?.message ||
+        error.response?.data?.msg ||
+        error.response?.data?.error ||
+        error.message ||
+        "Sign-in failed. Check your credentials and try again.",
+    );
+  }
+}
+
+export function signOut() {
+  clearSession();
+}
+
+export function onSessionExpired(callback) {
+  window.addEventListener(SESSION_EXPIRED_EVENT, callback);
+  return () => window.removeEventListener(SESSION_EXPIRED_EVENT, callback);
+}
+
+export function apiErrorMessage(error) {
+  return detailFromError(error);
+}
+
+export const services = {
+  async health() {
+    if (isMockMode) return { status: "demo", database: "mock_data" };
+    const { data } = await api.get("/health");
+    return data;
+  },
+  async jobs() {
+    if (isMockMode) return mockApi.jobs();
+    const { data } = await api.get("/jobs");
+    return listFromResponse(data, "jobs").map(normalizeJob);
+  },
+  async job(id) {
+    if (isMockMode) return mockApi.job(id);
+    const { data } = await api.get(`/jobs/${id}`);
+    return normalizeJob(data?.job ?? data);
+  },
+  async profile() {
+    if (isMockMode) return mockApi.profile();
+    const { data } = await api.get("/candidates/me");
+    const profile = data?.profile ?? data;
+    if (!profile || typeof profile !== "object" || Array.isArray(profile)) {
+      throw new Error("Unexpected /api/candidates/me response: expected a profile object.");
+    }
+    return profile;
+  },
+  async updateProfile(profile) {
+    if (isMockMode) return mockApi.updateProfile(profile);
+    const { data } = await api.put("/candidates/me", profile);
+    return data?.profile ?? data ?? profile;
+  },
+  async apply(jobId) {
+    if (isMockMode) return mockApi.apply(jobId);
+    const { data } = await api.post("/applications", { job_id: jobId });
+    return normalizeApplication(data?.application ?? data, true);
+  },
+  async myApplications() {
+    if (isMockMode) return mockApi.myApplications();
+    const { data } = await api.get("/applications/me");
+    return listFromResponse(data, "applications").map((application) => normalizeApplication(application, true));
+  },
+  async recruiterApplications() {
+    if (isMockMode) return mockApi.recruiterApplications();
+    const { data } = await api.get("/recruiter/applications");
+    return listFromResponse(data, "applications").map((application) => normalizeApplication(application, true));
+  },
+  async updateApplicationStatus(id, applicationStatus) {
+    if (isMockMode) return mockApi.updateApplicationStatus(id, applicationStatus);
+    const { data } = await api.patch(`/recruiter/applications/${id}/status`, {
+      application_status: applicationStatus,
+    });
+    return normalizeApplication(data?.application ?? data);
+  },
+  async analytics() {
+    if (isMockMode) return mockApi.analytics();
+    const { data } = await api.get("/analytics/recruitment");
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("Unexpected /api/analytics/recruitment response: expected an object.");
+    }
+    for (const key of ["applications_by_job", "by_job", "recruitment_trend", "trend"]) {
+      if (data[key] !== undefined && !Array.isArray(data[key])) {
+        throw new Error(`Unexpected /api/analytics/recruitment response: ${key} must be an array.`);
+      }
+    }
+    if (data.dashboard !== undefined && (!data.dashboard || typeof data.dashboard !== "object" || Array.isArray(data.dashboard))) {
+      throw new Error("Unexpected /api/analytics/recruitment response: dashboard must be an object.");
+    }
+    const kpis = data.dashboard || data.kpis || data;
+    if (!kpis || typeof kpis !== "object" || Array.isArray(kpis)) {
+      throw new Error("Unexpected /api/analytics/recruitment response: KPI counts must be an object.");
+    }
+    const requiredKpis = [
+      ["total_applications", "totalApplications"],
+      ["submitted", "submitted_applications"],
+      ["shortlisted", "shortlisted_candidates"],
+      ["selected", "selected_candidates"],
+      ["rejected", "rejected_applications"],
+    ];
+    if (requiredKpis.some((aliases) => !aliases.some((key) => key in kpis))) {
+      throw new Error("Unexpected /api/analytics/recruitment response: one or more required KPI counts are missing.");
+    }
+    return data;
+  },
+};
+
+function listFromResponse(data, resource) {
+  const list = Array.isArray(data) ? data : data?.[resource];
+  if (!Array.isArray(list)) {
+    throw new Error(`Unexpected API response: expected a ${resource} array.`);
+  }
+  return list;
+}
+
+function normalizeJob(job) {
+  if (!job || typeof job !== "object" || Array.isArray(job)) {
+    throw new Error("Unexpected job response: expected a job object.");
+  }
+  const normalized = {
+    ...job,
+    id: job.id ?? job.job_id,
+    title: job.title ?? job.job_title,
+    description: job.description ?? job.job_description,
+    employmentType: job.employmentType ?? job.employment_type,
+    workMode: job.workMode ?? job.work_mode,
+    postedAt: job.postedAt ?? job.posted_at,
+    closingDate: job.closingDate ?? job.closing_date,
+  };
+  if (normalized.id == null || !normalized.title) {
+    throw new Error("Unexpected job response: job_id and job_title are required.");
+  }
+  return normalized;
+}
+
+function normalizeApplication(application, requireId = false) {
+  if (application == null || application === "") {
+    if (requireId) throw new Error("Unexpected application response: expected an application object.");
+    return null;
+  }
+  if (typeof application !== "object" || Array.isArray(application)) {
+    throw new Error("Unexpected application response: expected an application object.");
+  }
+  const normalized = {
+    ...application,
+    id: application.id ?? application.application_id,
+    jobId: application.jobId ?? application.job_id,
+    status: application.status ?? application.application_status,
+    appliedAt: application.appliedAt ?? application.applied_at,
+    jobTitle: application.jobTitle ?? application.job_title,
+    candidateName:
+      application.candidateName ??
+      [application.first_name, application.last_name].filter(Boolean).join(" "),
+    candidateEmail: application.candidateEmail ?? application.email,
+  };
+  if (requireId && (normalized.id == null || normalized.jobId == null || !normalized.status)) {
+    throw new Error("Unexpected application response: application_id, job_id, and application_status are required.");
+  }
+  return normalized;
+}
