@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.database.connection import check_database_connection
-from app.routers import analytics, applications, candidates, jobs, recruiter
+from app.routers import analytics, applications, auth, candidates, jobs, recruiter
 from app.schemas.health import HealthResponse
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ app.add_middleware(
 )
 
 for router in (
+    auth.router,
     jobs.router,
     candidates.router,
     applications.router,

@@ -1,7 +1,7 @@
 import axios from "axios";
 import { mockApi } from "./mockApi.js";
 
-export const isMockMode = import.meta.env.VITE_USE_MOCK_DATA !== "false";
+export const isMockMode = import.meta.env.VITE_USE_MOCK_DATA === "true";
 const SESSION_KEY = "talentra.session";
 const SESSION_EXPIRED_EVENT = "talentra:session-expired";
 
@@ -95,8 +95,47 @@ export async function signIn({ email, password, demoRole }) {
   }
 }
 
-export function signOut() {
+export async function signUp({ email, password, firstName, lastName, phone }) {
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error("Registration requires VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+  }
+  const { data } = await axios.post(
+    `${supabaseUrl.replace(/\/$/, "")}/auth/v1/signup`,
+    { email, password, data: { full_name: `${firstName} ${lastName || ""}`.trim() } },
+    { headers: { apikey: supabaseKey, "Content-Type": "application/json" }, timeout: 12000 },
+  );
+  if (!data?.access_token) {
+    throw new Error("Check your email to confirm the account, then sign in.");
+  }
+  try {
+    await api.post(
+      "/auth/register",
+      { first_name: firstName, last_name: lastName || null, phone: phone || null },
+      { headers: { Authorization: `Bearer ${data.access_token}` } },
+    );
+  } catch (error) {
+    throw new Error(detailFromError(error));
+  }
+  const session = {
+    accessToken: data.access_token,
+    expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
+    user: { email: data.user?.email || email, name: `${firstName} ${lastName || ""}`.trim() },
+    role: "candidate",
+    mock: false,
+  };
+  saveSession(session);
+  return session;
+}
+
+export async function signOut() {
   clearSession();
+  try {
+    await api.post("/auth/logout");
+  } catch {
+    // The backend is stateless; clearing the local session is sufficient.
+  }
 }
 
 export function onSessionExpired(callback) {
