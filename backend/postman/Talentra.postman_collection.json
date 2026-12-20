@@ -1,0 +1,121 @@
+{
+  "info": {
+    "name": "Talentra API (schema-pending scaffold)",
+    "description": "Health is implemented. Data-backed endpoints intentionally return 501 until the existing database schema is verified.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "jobId",
+      "value": "1"
+    },
+    {
+      "key": "applicationId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "Jobs",
+      "item": [
+        {
+          "name": "List published jobs (pending)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/jobs"
+          }
+        },
+        {
+          "name": "Get published job (pending)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/jobs/{{jobId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Candidate profile (pending)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/candidates/me"
+      }
+    },
+    {
+      "name": "Applications (pending)",
+      "item": [
+        {
+          "name": "Submit application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/applications"
+          }
+        },
+        {
+          "name": "List my applications",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/applications/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Recruiter applications (pending)",
+      "item": [
+        {
+          "name": "List applications",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/recruiter/applications"
+          }
+        },
+        {
+          "name": "Update status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/recruiter/applications/{{applicationId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Recruitment analytics (pending)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/analytics/recruitment"
+      }
+    }
+  ]
+}

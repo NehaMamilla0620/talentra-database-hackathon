@@ -57,3 +57,40 @@ psql "$DATABASE_URL" \
 
 The test script rolls back its transaction. Review `docs/Database_Security.md` before running
 against a production database.
+
+FastAPI Backend
+---------------
+
+The backend scaffold is in `backend/`. Data-backed API routes intentionally return HTTP 501
+until the existing database schema and live connection settings have been verified. No tables
+are created or modified by the backend.
+
+### Setup
+
+Use Python 3.13:
+
+```powershell
+py -3.13 -m venv backend\.venv
+backend\.venv\Scripts\Activate.ps1
+python -m pip install -r backend\requirements.txt
+Copy-Item backend\.env.example backend\.env
+```
+
+Set `DATABASE_URL` in `backend\.env` to the existing Supabase PostgreSQL connection string.
+Keep this file private; it is excluded from Git. Configure `SUPABASE_URL` and either
+`SUPABASE_JWKS_URL` or the legacy `SUPABASE_JWT_SECRET` for backend JWT verification.
+`DEMO_MODE` defaults to `false`; no demo identity or production auth bypass is provided.
+
+Run the API from the repository root:
+
+```powershell
+backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload
+```
+
+Swagger UI is at `/docs`; health check is at `/api/health`. Import
+`backend/postman/Talentra.postman_collection.json` into Postman. While the database-dependent
+routes are pending, run scaffold tests with:
+
+```powershell
+backend\.venv\Scripts\python.exe -m pytest backend\tests
+```
