@@ -8,7 +8,7 @@ const SESSION_EXPIRED_EVENT = "talentra:session-expired";
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api",
   headers: { "Content-Type": "application/json" },
-  timeout: 12000,
+  timeout: 30000,
 });
 
 export function getSession() {
@@ -27,11 +27,28 @@ export function clearSession() {
   sessionStorage.removeItem(SESSION_KEY);
 }
 
+
 api.interceptors.request.use((config) => {
   const session = getSession();
+
+  console.log("API REQUEST:", config.url);
+  console.log("SESSION FOUND:", !!session);
+  console.log("TOKEN FOUND:", !!session?.accessToken);
+
   if (session?.accessToken) {
+    config.headers = config.headers || {};
     config.headers.Authorization = `Bearer ${session.accessToken}`;
   }
+
+  // Use the selected organisation, defaulting to demo organisation 501.
+  const organisationId =
+    session?.organisationId || session?.organisation_id || 501;
+
+  config.headers = config.headers || {};
+  config.headers["X-Organisation-Id"] = String(organisationId);
+
+  console.log("ORGANISATION ID:", organisationId);
+
   return config;
 });
 
@@ -128,7 +145,136 @@ export async function signUp({ email, password, firstName, lastName, phone }) {
   saveSession(session);
   return session;
 }
+export async function signUpRecruiter({
+  email,
+  password,
+  firstName,
+  lastName,
+  phone,
+}) {
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error(
+      "Registration requires VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY."
+    );
+  }
+
+  const fullName = `${firstName} ${lastName || ""}`.trim();
+
+  const { data } = await axios.post(
+    `${supabaseUrl.replace(/\/$/, "")}/auth/v1/signup`,
+    {
+      email: email.trim(),
+      password,
+      data: {
+        full_name: fullName,
+        phone: phone || null,
+      },
+    },
+    {
+      headers: {
+        apikey: supabaseKey,
+        "Content-Type": "application/json",
+      },
+      timeout: 12000,
+    }
+  );
+
+  // Supabase may require email confirmation before issuing an access token.
+  if (!data?.access_token) {
+    return {
+      confirmationRequired: true,
+      email: data?.user?.email || email,
+      message:
+        "Check your email to confirm your account. Then sign in and submit your recruiter request.",
+    };
+  }
+
+  const session = {
+    accessToken: data.access_token,
+    expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
+    user: {
+      email: data.user?.email || email,
+      name: fullName,
+    },
+    role: "pending_recruiter",
+    mock: false,
+  };
+
+  saveSession(session);
+
+  return {
+    confirmationRequired: false,
+    session,
+  };
+}
+
+
+export async function submitRecruiterRegistration({
+  requestType,
+  organisationId,
+  organisationName,
+  orgType,
+  websiteUrl,
+}) {
+  const session = getSession();
+
+  if (!session?.accessToken) {
+    throw new Error("Please sign in before submitting your recruiter request.");
+  }
+
+  let response;
+
+  if (requestType === "join_existing") {
+    if (!organisationId || Number(organisationId) <= 0) {
+      throw new Error("Enter a valid organisation ID.");
+    }
+
+    response = await api.post(
+      "/auth/recruiter/join-organisation",
+      {
+        organisation_id: Number(organisationId),
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+        },
+      }
+    );
+  } else if (requestType === "create_organisation") {
+    if (!organisationName?.trim()) {
+      throw new Error("Enter the organisation name.");
+    }
+
+    response = await api.post(
+      "/auth/recruiter/create-organisation",
+      {
+        organisation_name: organisationName.trim(),
+        org_type: orgType,
+        website_url: websiteUrl?.trim() || null,
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+        },
+      }
+    );
+  } else {
+    throw new Error("Invalid recruiter registration request type.");
+  }
+
+  // This is a pending account state, not an active recruiter permission.
+  const updatedSession = {
+    ...session,
+    role: "pending_recruiter",
+  };
+
+  saveSession(updatedSession);
+
+  return response.data;
+}
 export async function signOut() {
   clearSession();
   try {

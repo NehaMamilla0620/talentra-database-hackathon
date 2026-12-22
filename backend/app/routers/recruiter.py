@@ -242,3 +242,271 @@ def update_application_status(
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+@router.post("/demo/pipeline-distribution")
+def update_demo_pipeline_distribution(
+    identity: AuthenticatedIdentity = Depends(get_current_identity),
+    settings: Settings = Depends(get_settings),
+    organisation_id: int | None = Header(default=None, alias="X-Organisation-Id"),
+) -> dict:
+    DEMO_ORG_ID = 501
+    EXPECTED_TOTAL = 30000
+
+    if organisation_id != DEMO_ORG_ID:
+        raise HTTPException(
+            status_code=403,
+            detail="This operation is restricted to demo organisation 501."
+        )
+
+    try:
+        with authenticated_connection(
+            settings, identity, organisation_id
+        ) as (connection, user):
+
+            # Verify the demo organisation.
+            org = connection.execute(
+                """
+                SELECT organisation_id
+                FROM public.organisations
+                WHERE organisation_id = 501
+                  AND name = 'Talentra Demo Recruitment'
+                  AND org_type = 'employer'
+                  AND verification_status = 'verified'
+                  AND status = 'active'
+                """
+            ).fetchone()
+
+            if org is None:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Verified demo organisation not found."
+                )
+
+            # Verify all 30,000 applications are untouched demo records.
+            validation = connection.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    COUNT(*) FILTER (
+                        WHERE ja.application_status = 'submitted'
+                          AND rs.stage_name = 'Applied'
+                          AND cp.user_id IS NULL
+                          AND cp.email LIKE 'demo20261221.%@talentra.test'
+                    ) AS eligible
+                FROM candidate_recruitment.job_applications ja
+                JOIN candidate_recruitment.job_postings jp
+                  ON jp.job_id = ja.job_id
+                JOIN candidate_recruitment.candidate_profiles cp
+                  ON cp.candidate_id = ja.candidate_id
+                JOIN candidate_recruitment.recruitment_stages rs
+                  ON rs.stage_id = ja.stage_id
+                WHERE jp.organisation_id = 501
+                """
+            ).fetchone()
+
+            if (
+                validation["total"] != EXPECTED_TOTAL
+                or validation["eligible"] != EXPECTED_TOTAL
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": "Demo data validation failed. No update performed.",
+                        "total": validation["total"],
+                        "eligible": validation["eligible"]
+                    }
+                )
+
+            # Load active recruitment stages.
+            stages = connection.execute(
+                """
+                SELECT stage_name, stage_id
+                FROM candidate_recruitment.recruitment_stages
+                WHERE is_active = TRUE
+                  AND stage_name IN (
+                      'Applied',
+                      'Under Review',
+                      'Shortlisted',
+                      'Selected',
+                      'Rejected'
+                  )
+                """
+            ).fetchall()
+
+            stage_ids = {
+                row["stage_name"]: row["stage_id"]
+                for row in stages
+            }
+
+            required_stages = {
+                "Applied",
+                "Under Review",
+                "Shortlisted",
+                "Selected",
+                "Rejected"
+            }
+
+            if not required_stages.issubset(stage_ids):
+                raise HTTPException(
+                    status_code=409,
+                    detail="One or more required recruitment stages are missing."
+                )
+
+            # Move a controlled number of applications and create
+            # one matching history record for every transition.
+            def move_batch(
+                previous_status: str,
+                previous_stage: str,
+                new_status: str,
+                new_stage: str,
+                batch_size: int
+            ) -> int:
+
+                cursor = connection.execute(
+                    """
+                    WITH targets AS MATERIALIZED (
+                        SELECT
+                            ja.application_id,
+                            ja.application_status AS previous_status
+                        FROM candidate_recruitment.job_applications ja
+                        JOIN candidate_recruitment.job_postings jp
+                          ON jp.job_id = ja.job_id
+                        WHERE jp.organisation_id = 501
+                          AND ja.application_status = %s
+                          AND ja.stage_id = %s
+                        ORDER BY ja.application_id
+                        LIMIT %s
+                        FOR UPDATE OF ja
+                    ),
+                    updated AS (
+                        UPDATE candidate_recruitment.job_applications ja
+                        SET application_status = %s,
+                            stage_id = %s,
+                            updated_at = CURRENT_TIMESTAMP,
+                            updated_by = %s
+                        FROM targets t
+                        WHERE ja.application_id = t.application_id
+                        RETURNING
+                            ja.application_id,
+                            t.previous_status,
+                            ja.application_status AS new_status
+                    )
+                    INSERT INTO candidate_recruitment.application_status_history
+                        (
+                            application_id,
+                            previous_status,
+                            new_status,
+                            remarks,
+                            created_by,
+                            updated_by
+                        )
+                    SELECT
+                        application_id,
+                        previous_status,
+                        new_status,
+                        'Controlled demo pipeline distribution',
+                        %s,
+                        %s
+                    FROM updated
+                    """,
+                    (
+                        previous_status,
+                        stage_ids[previous_stage],
+                        batch_size,
+                        new_status,
+                        stage_ids[new_stage],
+                        user["user_id"],
+                        user["user_id"],
+                        user["user_id"]
+                    )
+                )
+
+                if cursor.rowcount != batch_size:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Expected {batch_size} transitions from "
+                            f"{previous_status} to {new_status}, "
+                            f"but updated {cursor.rowcount}."
+                        )
+                    )
+
+                return cursor.rowcount
+
+            # Valid transitions only.
+            updated_counts = {}
+
+            updated_counts["under_review"] = move_batch(
+                "submitted", "Applied",
+                "under_review", "Under Review",
+                18000
+            )
+
+            updated_counts["shortlisted"] = move_batch(
+                "under_review", "Under Review",
+                "shortlisted", "Shortlisted",
+                7000
+            )
+
+            updated_counts["selected"] = move_batch(
+                "shortlisted", "Shortlisted",
+                "selected", "Selected",
+                2000
+            )
+
+            updated_counts["rejected"] = move_batch(
+                "under_review", "Under Review",
+                "rejected", "Rejected",
+                3000
+            )
+
+            # Verify final status counts.
+            final_rows = connection.execute(
+                """
+                SELECT
+                    ja.application_status,
+                    COUNT(*) AS total
+                FROM candidate_recruitment.job_applications ja
+                JOIN candidate_recruitment.job_postings jp
+                  ON jp.job_id = ja.job_id
+                WHERE jp.organisation_id = 501
+                GROUP BY ja.application_status
+                """
+            ).fetchall()
+
+            final_counts = {
+                row["application_status"]: row["total"]
+                for row in final_rows
+            }
+
+            expected = {
+                "submitted": 12000,
+                "under_review": 8000,
+                "shortlisted": 5000,
+                "selected": 2000,
+                "rejected": 3000
+            }
+
+            if final_counts != expected:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": "Final status validation failed.",
+                        "actual": final_counts,
+                        "expected": expected
+                    }
+                )
+
+            return {
+                "success": True,
+                "organisation_id": 501,
+                "total_applications": sum(final_counts.values()),
+                "updated_transitions": updated_counts,
+                "final_status_counts": final_counts,
+                "message": "Demo recruitment pipeline updated successfully."
+            }
+
+    except LookupError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc

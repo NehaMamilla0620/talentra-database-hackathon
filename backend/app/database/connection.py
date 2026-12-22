@@ -2,7 +2,7 @@ import psycopg
 from contextlib import contextmanager
 from collections.abc import Iterator
 from psycopg.rows import dict_row
-
+import time 
 from app.core.config import Settings
 from app.core.security import AuthenticatedIdentity
 
@@ -17,20 +17,24 @@ def check_database_connection(settings: Settings) -> None:
     ) as connection:
         connection.execute("SELECT 1")
 
-
 @contextmanager
 def app_connection(settings: Settings) -> Iterator[psycopg.Connection]:
     if settings.database_url is None:
         raise ValueError("DATABASE_URL is not configured.")
+
+    start = time.perf_counter()
+
     with psycopg.connect(
         settings.database_url.get_secret_value(),
         connect_timeout=settings.database_connect_timeout,
         row_factory=dict_row,
         application_name="talentra-api",
     ) as connection:
+        print(
+            f"[PERFORMANCE] PostgreSQL connection established in "
+            f"{time.perf_counter() - start:.3f}s"
+        )
         yield connection
-
-
 @contextmanager
 def authenticated_connection(
     settings: Settings,

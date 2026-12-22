@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, BriefcaseBusiness, CheckCircle2, Command, Eye, EyeOff, LockKeyhole, Mail, Sparkles, UserRound } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { getSession, isMockMode, signIn, signUp } from "../services/api.js";
+import { clearSession, getSession, isMockMode, signIn, signUp } from "../services/api.js";
 import { ErrorBanner } from "../components/Shared.jsx";
 
 export default function Login() {
@@ -40,6 +40,12 @@ export default function Login() {
       const session = mode === "signup"
         ? await signUp({ email: email.trim(), password, firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim() })
         : await signIn({ email: email.trim(), password, demoRole });
+      if (mode === "signin" && session.role !== demoRole) {
+        clearSession();
+        throw new Error(
+          `This account is not registered as a ${demoRole}. Select the correct account type.`
+        );
+      }
       navigate(session.role === "recruiter" ? "/recruiter" : "/candidate", { replace: true });
     } catch (signInError) {
       setError(signInError.message);
@@ -85,7 +91,29 @@ export default function Login() {
             <div className="input-wrap"><Mail size={17} /><input id="email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(event) => setEmail(event.target.value)} /></div>
             <div className="password-label"><label className="form-label" htmlFor="password">Password</label>{!isMockMode && <a className="text-link" href="mailto:support@talentra.app?subject=Reset%20password">Forgot password?</a>}</div>
             <div className="input-wrap"><LockKeyhole size={17} /><input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} /><button type="button" className="password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
-            {isMockMode && <fieldset className="role-picker"><legend>Preview workspace</legend><div className="role-options"><button type="button" className={`role-option ${demoRole === "candidate" ? "role-option-active" : ""}`} onClick={() => setDemoRole("candidate")}><BriefcaseBusiness size={17} /><span>Candidate</span></button><button type="button" className={`role-option ${demoRole === "recruiter" ? "role-option-active" : ""}`} onClick={() => setDemoRole("recruiter")}><Sparkles size={17} /><span>Recruiter</span></button></div></fieldset>}
+{mode === "signin" && (
+  <fieldset className="role-picker">
+    <legend>{isMockMode ? "Preview workspace" : "Sign in as"}</legend>
+    <div className="role-options">
+      <button
+        type="button"
+        className={`role-option ${demoRole === "candidate" ? "role-option-active" : ""}`}
+        onClick={() => setDemoRole("candidate")}
+      >
+        <BriefcaseBusiness size={17} />
+        <span>Candidate</span>
+      </button>
+      <button
+        type="button"
+        className={`role-option ${demoRole === "recruiter" ? "role-option-active" : ""}`}
+        onClick={() => setDemoRole("recruiter")}
+      >
+        <Sparkles size={17} />
+        <span>Recruiter</span>
+      </button>
+    </div>
+  </fieldset>
+)}
             <button className="button button-primary login-submit" disabled={busy}>{busy ? <><span className="spinner spinner-light" /> {mode === "signup" ? "Creating account..." : "Signing in..."}</> : <>{mode === "signup" ? "Create candidate account" : "Sign in"} <ArrowRight size={17} /></>}</button>
           </form>
           <div className="login-terms">By continuing, you agree to Talentra's <a href="mailto:hello@talentra.app?subject=Terms">Terms of Service</a> and <a href="mailto:hello@talentra.app?subject=Privacy">Privacy Policy</a>.</div>
