@@ -1,0 +1,590 @@
+CREATE TABLE candidate_recruitment.application_status_history (
+    history_id bigint NOT NULL,
+    application_id bigint NOT NULL,
+    previous_status character varying(30),
+    new_status character varying(30) NOT NULL,
+    changed_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    remarks text,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT application_status_history_new_status_check CHECK (((new_status)::text = ANY (ARRAY[('submitted'::character varying)::text, ('under_review'::character varying)::text, ('shortlisted'::character varying)::text, ('rejected'::character varying)::text, ('selected'::character varying)::text, ('withdrawn'::character varying)::text])))
+);
+
+
+ALTER TABLE candidate_recruitment.application_status_history OWNER TO postgres;
+
+--
+-- TOC entry 293 (class 1259 OID 17677)
+-- Name: application_status_history_history_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.application_status_history ALTER COLUMN history_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.application_status_history_history_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 294 (class 1259 OID 17678)
+-- Name: candidate_education; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.candidate_education (
+    education_id bigint NOT NULL,
+    candidate_id bigint NOT NULL,
+    institution_name character varying(255) NOT NULL,
+    degree character varying(150) NOT NULL,
+    specialization character varying(150),
+    start_date date,
+    end_date date,
+    grade character varying(50),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT candidate_education_check CHECK (((end_date IS NULL) OR (start_date IS NULL) OR (end_date >= start_date)))
+);
+
+
+ALTER TABLE candidate_recruitment.candidate_education OWNER TO postgres;
+
+--
+-- TOC entry 295 (class 1259 OID 17685)
+-- Name: candidate_education_education_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.candidate_education ALTER COLUMN education_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.candidate_education_education_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 296 (class 1259 OID 17686)
+-- Name: candidate_experience; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.candidate_experience (
+    experience_id bigint NOT NULL,
+    candidate_id bigint NOT NULL,
+    company_name character varying(255) NOT NULL,
+    job_title character varying(150) NOT NULL,
+    employment_type character varying(50),
+    start_date date,
+    end_date date,
+    is_current boolean DEFAULT false NOT NULL,
+    description text,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT candidate_experience_check CHECK (((end_date IS NULL) OR (start_date IS NULL) OR (end_date >= start_date))),
+    CONSTRAINT candidate_experience_check1 CHECK (((NOT is_current) OR (end_date IS NULL)))
+);
+
+
+ALTER TABLE candidate_recruitment.candidate_experience OWNER TO postgres;
+
+--
+-- TOC entry 297 (class 1259 OID 17695)
+-- Name: candidate_experience_experience_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.candidate_experience ALTER COLUMN experience_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.candidate_experience_experience_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 298 (class 1259 OID 17696)
+-- Name: candidate_profiles; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.candidate_profiles (
+    candidate_id bigint NOT NULL,
+    first_name character varying(100) NOT NULL,
+    last_name character varying(100),
+    email character varying(255) NOT NULL,
+    phone character varying(20),
+    date_of_birth date,
+    city_id bigint,
+    professional_summary text,
+    linkedin_url character varying(500),
+    github_url character varying(500),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    user_id bigint,
+    created_by bigint,
+    updated_by bigint
+);
+
+
+ALTER TABLE candidate_recruitment.candidate_profiles OWNER TO postgres;
+
+--
+-- TOC entry 5550 (class 0 OID 0)
+-- Dependencies: 298
+-- Name: COLUMN candidate_profiles.email; Type: COMMENT; Schema: candidate_recruitment; Owner: postgres
+--
+
+COMMENT ON COLUMN candidate_recruitment.candidate_profiles.email IS 'Sensitivity: Personal - Confidential';
+
+
+--
+-- TOC entry 5551 (class 0 OID 0)
+-- Dependencies: 298
+-- Name: COLUMN candidate_profiles.phone; Type: COMMENT; Schema: candidate_recruitment; Owner: postgres
+--
+
+COMMENT ON COLUMN candidate_recruitment.candidate_profiles.phone IS 'Sensitivity: Personal - Confidential';
+
+
+--
+-- TOC entry 5552 (class 0 OID 0)
+-- Dependencies: 298
+-- Name: COLUMN candidate_profiles.date_of_birth; Type: COMMENT; Schema: candidate_recruitment; Owner: postgres
+--
+
+COMMENT ON COLUMN candidate_recruitment.candidate_profiles.date_of_birth IS 'Sensitivity: Personal - Restricted';
+
+
+--
+-- TOC entry 299 (class 1259 OID 17703)
+-- Name: candidate_profiles_candidate_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.candidate_profiles ALTER COLUMN candidate_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.candidate_profiles_candidate_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 300 (class 1259 OID 17704)
+-- Name: candidate_projects; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.candidate_projects (
+    project_id bigint NOT NULL,
+    candidate_id bigint NOT NULL,
+    project_title character varying(255) NOT NULL,
+    project_description text,
+    technologies_used text,
+    project_url character varying(500),
+    start_date date,
+    end_date date,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT candidate_projects_check CHECK (((end_date IS NULL) OR (start_date IS NULL) OR (end_date >= start_date)))
+);
+
+
+ALTER TABLE candidate_recruitment.candidate_projects OWNER TO postgres;
+
+--
+-- TOC entry 301 (class 1259 OID 17711)
+-- Name: candidate_projects_project_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.candidate_projects ALTER COLUMN project_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.candidate_projects_project_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 302 (class 1259 OID 17712)
+-- Name: candidate_resumes; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.candidate_resumes (
+    resume_id bigint NOT NULL,
+    candidate_id bigint NOT NULL,
+    file_name character varying(255) NOT NULL,
+    file_type character varying(50) NOT NULL,
+    file_size_bytes bigint,
+    storage_provider character varying(50),
+    storage_path text NOT NULL,
+    is_primary boolean DEFAULT false NOT NULL,
+    uploaded_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT candidate_resumes_file_size_bytes_check CHECK (((file_size_bytes IS NULL) OR (file_size_bytes >= 0)))
+);
+
+
+ALTER TABLE candidate_recruitment.candidate_resumes OWNER TO postgres;
+
+--
+-- TOC entry 5557 (class 0 OID 0)
+-- Dependencies: 302
+-- Name: COLUMN candidate_resumes.resume_id; Type: COMMENT; Schema: candidate_recruitment; Owner: postgres
+--
+
+COMMENT ON COLUMN candidate_recruitment.candidate_resumes.resume_id IS 'Sensitivity: Internal - Resume record identifier';
+
+
+--
+-- TOC entry 303 (class 1259 OID 17720)
+-- Name: candidate_resumes_resume_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.candidate_resumes ALTER COLUMN resume_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.candidate_resumes_resume_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 304 (class 1259 OID 17721)
+-- Name: candidate_skills; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.candidate_skills (
+    candidate_skill_id bigint NOT NULL,
+    candidate_id bigint NOT NULL,
+    skill_id bigint NOT NULL,
+    proficiency_level character varying(30),
+    years_of_experience numeric(4,1),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT candidate_skills_years_of_experience_check CHECK (((years_of_experience IS NULL) OR (years_of_experience >= (0)::numeric)))
+);
+
+
+ALTER TABLE candidate_recruitment.candidate_skills OWNER TO postgres;
+
+--
+-- TOC entry 305 (class 1259 OID 17725)
+-- Name: candidate_skills_candidate_skill_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.candidate_skills ALTER COLUMN candidate_skill_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.candidate_skills_candidate_skill_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 306 (class 1259 OID 17726)
+-- Name: interviews; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.interviews (
+    interview_id bigint NOT NULL,
+    application_id bigint NOT NULL,
+    interview_round integer DEFAULT 1 NOT NULL,
+    interview_type character varying(50),
+    interviewer_name character varying(150),
+    scheduled_at timestamp with time zone NOT NULL,
+    duration_minutes integer,
+    meeting_link text,
+    interview_status character varying(30) DEFAULT 'scheduled'::character varying NOT NULL,
+    feedback text,
+    rating numeric(3,1),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT interviews_duration_minutes_check CHECK (((duration_minutes IS NULL) OR (duration_minutes > 0))),
+    CONSTRAINT interviews_interview_round_check CHECK ((interview_round > 0)),
+    CONSTRAINT interviews_interview_status_check CHECK (((interview_status)::text = ANY (ARRAY[('scheduled'::character varying)::text, ('completed'::character varying)::text, ('cancelled'::character varying)::text, ('rescheduled'::character varying)::text]))),
+    CONSTRAINT interviews_rating_check CHECK (((rating IS NULL) OR ((rating >= (0)::numeric) AND (rating <= (10)::numeric))))
+);
+
+
+ALTER TABLE candidate_recruitment.interviews OWNER TO postgres;
+
+--
+-- TOC entry 307 (class 1259 OID 17738)
+-- Name: interviews_interview_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.interviews ALTER COLUMN interview_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.interviews_interview_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 308 (class 1259 OID 17739)
+-- Name: job_applications; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.job_applications (
+    application_id bigint NOT NULL,
+    candidate_id bigint NOT NULL,
+    job_id bigint NOT NULL,
+    stage_id bigint,
+    application_status character varying(30) DEFAULT 'submitted'::character varying NOT NULL,
+    applied_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    CONSTRAINT job_applications_application_status_check CHECK (((application_status)::text = ANY (ARRAY[('submitted'::character varying)::text, ('under_review'::character varying)::text, ('shortlisted'::character varying)::text, ('rejected'::character varying)::text, ('selected'::character varying)::text, ('withdrawn'::character varying)::text])))
+);
+
+
+ALTER TABLE candidate_recruitment.job_applications OWNER TO postgres;
+
+--
+-- TOC entry 309 (class 1259 OID 17746)
+-- Name: job_applications_application_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.job_applications ALTER COLUMN application_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.job_applications_application_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 310 (class 1259 OID 17747)
+-- Name: job_postings; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.job_postings (
+    job_id bigint NOT NULL,
+    organisation_id bigint NOT NULL,
+    job_title character varying(200) NOT NULL,
+    department character varying(150),
+    job_description text NOT NULL,
+    employment_type character varying(50),
+    work_mode character varying(30),
+    location character varying(200),
+    minimum_salary numeric(12,2),
+    maximum_salary numeric(12,2),
+    openings integer DEFAULT 1 NOT NULL,
+    job_status character varying(30) DEFAULT 'draft'::character varying NOT NULL,
+    posted_at timestamp with time zone,
+    closing_date date,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    currency_id bigint,
+    CONSTRAINT job_postings_check CHECK (((minimum_salary IS NULL) OR (maximum_salary IS NULL) OR (maximum_salary >= minimum_salary))),
+    CONSTRAINT job_postings_job_status_check CHECK (((job_status)::text = ANY (ARRAY[('draft'::character varying)::text, ('published'::character varying)::text, ('closed'::character varying)::text, ('cancelled'::character varying)::text]))),
+    CONSTRAINT job_postings_maximum_salary_check CHECK (((maximum_salary IS NULL) OR (maximum_salary >= (0)::numeric))),
+    CONSTRAINT job_postings_minimum_salary_check CHECK (((minimum_salary IS NULL) OR (minimum_salary >= (0)::numeric))),
+    CONSTRAINT job_postings_openings_check CHECK ((openings > 0)),
+    CONSTRAINT job_postings_salary_currency_check CHECK ((((minimum_salary IS NULL) AND (maximum_salary IS NULL)) OR (currency_id IS NOT NULL))),
+    CONSTRAINT job_postings_work_mode_check CHECK (((work_mode IS NULL) OR ((work_mode)::text = ANY (ARRAY[('onsite'::character varying)::text, ('remote'::character varying)::text, ('hybrid'::character varying)::text]))))
+);
+
+
+ALTER TABLE candidate_recruitment.job_postings OWNER TO postgres;
+
+--
+-- TOC entry 311 (class 1259 OID 17761)
+-- Name: job_postings_job_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.job_postings ALTER COLUMN job_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.job_postings_job_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 313 (class 1259 OID 17766)
+-- Name: recruitment_stages_stage_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.recruitment_stages ALTER COLUMN stage_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.recruitment_stages_stage_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 314 (class 1259 OID 17767)
+-- Name: skills; Type: TABLE; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE TABLE candidate_recruitment.skills (
+    skill_id bigint NOT NULL,
+    skill_name character varying(100) NOT NULL,
+    skill_category character varying(100),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_by bigint,
+    updated_by bigint,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+ALTER TABLE candidate_recruitment.skills OWNER TO postgres;
+
+--
+-- TOC entry 315 (class 1259 OID 17770)
+-- Name: skills_skill_id_seq; Type: SEQUENCE; Schema: candidate_recruitment; Owner: postgres
+--
+
+ALTER TABLE candidate_recruitment.skills ALTER COLUMN skill_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME candidate_recruitment.skills_skill_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- TOC entry 316 (class 1259 OID 17771)
+-- Name: v_application_tracking; Type: VIEW; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE VIEW candidate_recruitment.v_application_tracking WITH (security_invoker='true') AS
+ SELECT ja.application_id,
+    cp.first_name,
+    cp.last_name,
+    cp.email,
+    jp.job_title,
+    ja.application_status,
+    rs.stage_name,
+    ( SELECT count(*) AS count
+           FROM candidate_recruitment.application_status_history h
+          WHERE (h.application_id = ja.application_id)) AS history_records,
+    ( SELECT count(*) AS count
+           FROM candidate_recruitment.interviews i
+          WHERE (i.application_id = ja.application_id)) AS interview_count
+   FROM (((candidate_recruitment.job_applications ja
+     JOIN candidate_recruitment.candidate_profiles cp ON ((ja.candidate_id = cp.candidate_id)))
+     JOIN candidate_recruitment.job_postings jp ON ((ja.job_id = jp.job_id)))
+     JOIN candidate_recruitment.recruitment_stages rs ON ((ja.stage_id = rs.stage_id)));
+
+
+ALTER VIEW candidate_recruitment.v_application_tracking OWNER TO postgres;
+
+--
+-- TOC entry 317 (class 1259 OID 17776)
+-- Name: v_candidate_profile_report; Type: VIEW; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE VIEW candidate_recruitment.v_candidate_profile_report WITH (security_invoker='true') AS
+ SELECT cp.candidate_id,
+    cp.first_name,
+    cp.last_name,
+    cp.email,
+    cp.phone,
+    cp.professional_summary,
+    ce.institution_name,
+    ce.degree,
+    ce.specialization,
+    exp.company_name,
+    exp.job_title,
+    s.skill_name,
+    cs.proficiency_level
+   FROM ((((candidate_recruitment.candidate_profiles cp
+     LEFT JOIN candidate_recruitment.candidate_education ce ON ((cp.candidate_id = ce.candidate_id)))
+     LEFT JOIN candidate_recruitment.candidate_experience exp ON ((cp.candidate_id = exp.candidate_id)))
+     LEFT JOIN candidate_recruitment.candidate_skills cs ON ((cp.candidate_id = cs.candidate_id)))
+     LEFT JOIN candidate_recruitment.skills s ON ((cs.skill_id = s.skill_id)));
+
+
+ALTER VIEW candidate_recruitment.v_candidate_profile_report OWNER TO postgres;
+
+--
+-- TOC entry 318 (class 1259 OID 17781)
+-- Name: v_interview_schedule; Type: VIEW; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE VIEW candidate_recruitment.v_interview_schedule WITH (security_invoker='true') AS
+ SELECT i.interview_id,
+    cp.first_name,
+    cp.last_name,
+    cp.email,
+    jp.job_title,
+    i.interview_round,
+    i.interview_type,
+    i.interviewer_name,
+    i.scheduled_at,
+    i.duration_minutes,
+    i.interview_status,
+    i.meeting_link
+   FROM (((candidate_recruitment.interviews i
+     JOIN candidate_recruitment.job_applications ja ON ((i.application_id = ja.application_id)))
+     JOIN candidate_recruitment.candidate_profiles cp ON ((ja.candidate_id = cp.candidate_id)))
+     JOIN candidate_recruitment.job_postings jp ON ((ja.job_id = jp.job_id)));
+
+
+ALTER VIEW candidate_recruitment.v_interview_schedule OWNER TO postgres;
+
+--
+-- TOC entry 319 (class 1259 OID 17786)
+-- Name: v_recruitment_pipeline; Type: VIEW; Schema: candidate_recruitment; Owner: postgres
+--
+
+CREATE VIEW candidate_recruitment.v_recruitment_pipeline WITH (security_invoker='true') AS
+ SELECT rs.stage_id,
+    rs.stage_name,
+    rs.stage_order,
+    count(ja.application_id) AS total_applications
+   FROM (candidate_recruitment.recruitment_stages rs
+     LEFT JOIN candidate_recruitment.job_applications ja ON ((rs.stage_id = ja.stage_id)))
+  GROUP BY rs.stage_id, rs.stage_name, rs.stage_order
+  ORDER BY rs.stage_order;
+
+
+ALTER VIEW candidate_recruitment.v_recruitment_pipeline OWNER TO postgres;
+
+--
+-- TOC entry 320 (class 1259 OID 17790)
+-- Name: cities; Type: TABLE; Schema: common; Owner: postgres
+--
+

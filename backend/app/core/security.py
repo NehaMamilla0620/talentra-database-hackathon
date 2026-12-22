@@ -1,5 +1,5 @@
 from typing import Any
-
+from functools import lru_cache
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -18,7 +18,14 @@ from app.core.config import Settings, get_settings
 _ASYMMETRIC_ALGORITHMS = ("ES256", "RS256", "EdDSA")
 _bearer_scheme = HTTPBearer(auto_error=False)
 
-
+@lru_cache(maxsize=4)
+def get_jwks_client(jwks_url: str) -> PyJWKClient:
+    return PyJWKClient(
+        jwks_url,
+        timeout=5,
+        cache_jwk_set=True,
+        lifespan=300,
+    )
 class AuthenticatedIdentity(BaseModel):
     subject: str
     claims: dict[str, Any]
@@ -57,7 +64,7 @@ def decode_supabase_jwt(token: str, settings: Settings) -> AuthenticatedIdentity
                 detail="The Supabase JWKS URL is not configured.",
             )
         try:
-            signing_key = PyJWKClient(jwks_url, timeout=5).get_signing_key_from_jwt(
+            signing_key = get_jwks_client(jwks_url).get_signing_key_from_jwt(
                 token
             ).key
         except PyJWKClientConnectionError as exc:
